@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suresh Jewellery Shop — Digital Authenticity Certificate Generator</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Luxury Display & Crisp Devanagari -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Serif+Devanagari:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Export Libraries: html2canvas & jsPDF & QRious -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+
+  <!-- Firebase SDKs for Cloud Save & History -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, addDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__sjsCloud = {
+      ready: false,
+      user: null,
+      db: null,
+      auth: null,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'sjs-certificate-app',
+      records: [],
+      unsubscribe: null,
+      async init() {
+        try {
+          if (typeof __firebase_config === 'undefined') {
+            window.dispatchEvent(new CustomEvent('sjs-cloud-status', { detail: { ready: false, error: 'Offline mode' } }));
+            return;
+          }
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          this.auth = getAuth(app);
+          this.db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(this.auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(this.auth);
+          }
+
+          onAuthStateChanged(this.auth, (user) => {
+            this.user = user;
+            this.ready = !!user;
+            window.dispatchEvent(new CustomEvent('sjs-cloud-status', { detail: { ready: this.ready, uid: user?.uid || '' } }));
+            if (user) this.listenRecords();
+          });
+        } catch (err) {
+          console.error('Cloud init error:', err);
+          window.dispatchEvent(new CustomEvent('sjs-cloud-status', { detail: { ready: false, error: err.message } }));
+        }
+      },
+      listenRecords() {
+        if (!this.user || !this.db) return;
+        if (this.unsubscribe) this.unsubscribe();
+        const colRef = collection(this.db, 'artifacts', this.appId, 'users', this.user.uid, 'certificates');
+        this.unsubscribe = onSnapshot(colRef, (snap) => {
+          const items = [];
+          snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+          items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          this.records = items;
+          window.dispatchEvent(new CustomEvent('sjs-history-updated', { detail: items }));
+        }, (err) => {
+          console.error('Firestore listen error:', err);
+        });
+      },
+      async saveCertificate(data) {
+        if (!this.user || !this.db) throw new Error('Cloud not connected');
+        const colRef = collection(this.db, 'artifacts', this.appId, 'users', this.user.uid, 'certificates');
+        return await addDoc(colRef, {
+          ...data,
+          createdAt: Date.now()
+        });
+      },
+      async deleteCertificate(docId) {
+        if (!this.user || !this.db) throw new Error('Cloud not connected');
+        const docRef = doc(this.db, 'artifacts', this.appId, 'users', this.user.uid, 'certificates', docId);
+        return await deleteDoc(docRef);
+      }
+    };
+
+    window.__sjsCloud.init();
+  </script>
+
+  <style>
+    :root {
+      --font-display: 'Cinzel', 'Playfair Display', serif;
+      --font-serif-display: 'Playfair Display', 'Cinzel', serif;
+      --font-body: 'Inter', 'Poppins', sans-serif;
+      --font-hindi: 'Noto Sans Devanagari', 'Poppins', sans-serif;
+      --font-hindi-royal: 'Noto Serif Devanagari', 'Noto Sans Devanagari', serif;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background-color: #f4f1ea;
+      color: #1f160d;
+      overflow-x: hidden;
+    }
+
+    /* Exact aspect ratio for Epson L8050 Bleed Canvas: 87.60mm x 55.98mm = 1035 x 661 px */
+    .pvc-card-stage {
+      width: 100%;
+      max-width: 620px;
+      aspect-ratio: 1035 / 661;
+      position: relative;
+      border-radius: 14px;
+      box-shadow: 0 20px 45px -12px rgba(31, 22, 13, 0.28), 0 4px 12px rgba(184, 134, 11, 0.14);
+      overflow: hidden;
+      margin: 0 auto;
+    }
+
+    /* Fixed internal 1035x661 canvas scaled smoothly for preview & cloned at 1:1 for 300 DPI export */
+    .pvc-card-canvas {
+      width: 1035px;
+      height: 661px;
+      transform-origin: top left;
+      position: relative;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+
+    /* ---------- THEME 1: ROYAL IVORY GOLD ---------- */
+    .theme-ivory {
+      background: linear-gradient(135deg, #fdfaf2 0%, #f7ecd0 45%, #ecd5a2 100%);
+      color: #1f160d;
+    }
+    .theme-ivory .card-border-outer { border-color: #b8860b; }
+    .theme-ivory .card-border-inner { border-color: #8f6506; }
+    .theme-ivory .accent-text { color: #6b101b; }
+    .theme-ivory .title-text { color: #5e0d16; }
+    .theme-ivory .label-text { color: #4a3519; }
+    .theme-ivory .value-text { color: #1a120a; }
+    .theme-ivory .footer-bar { background: linear-gradient(90deg, #540b14 0%, #7a1420 50%, #540b14 100%); color: #fdf8ec; }
+    .theme-ivory .divider-line { background: linear-gradient(90deg, transparent, #b8860b, transparent); }
+    .theme-ivory .photo-frame { border-color: #b8860b; background: #fffbf0; }
+    .theme-ivory .qr-box { background: #ffffff; border-color: #b8860b; }
+    .theme-ivory .highlight-strip { background: rgba(184, 134, 11, 0.14); border: 1px solid rgba(184, 134, 11, 0.45); color: #5e0d16; }
+    .theme-ivory .disclaimer-text { color: #42331f; }
+    .theme-ivory .corner-ornament { stroke: #b8860b; }
+
+    /* ---------- THEME 2: MIDNIGHT NAVY GOLD ---------- */
+    .theme-navy {
+      background: linear-gradient(135deg, #0b162c 0%, #112242 50%, #091224 100%);
+      color: #fdf6e3;
+    }
+    .theme-navy .card-border-outer { border-color: #d4af37; }
+    .theme-navy .card-border-inner { border-color: rgba(212, 175, 55, 0.55); }
+    .theme-navy .accent-text { color: #f0cf65; }
+    .theme-navy .title-text { color: #f5d77f; }
+    .theme-navy .label-text { color: #c7d2e5; }
+    .theme-navy .value-text { color: #ffffff; }
+    .theme-navy .footer-bar { background: linear-gradient(90deg, #8a6912 0%, #c9a02e 50%, #8a6912 100%); color: #091224; }
+    .theme-navy .divider-line { background: linear-gradient(90deg, transparent, #d4af37, transparent); }
+    .theme-navy .photo-frame { border-color: #d4af37; background: #142647; }
+    .theme-navy .qr-box { background: #ffffff; border-color: #d4af37; }
+    .theme-navy .highlight-strip { background: rgba(212, 175, 55, 0.16); border: 1px solid rgba(212, 175, 55, 0.5); color: #f7de8b; }
+    .theme-navy .disclaimer-text { color: #cbd5e1; }
+    .theme-navy .corner-ornament { stroke: #d4af37; }
+
+    /* ---------- THEME 3: DEEP MAROON GOLD ---------- */
+    .theme-maroon {
+      background: linear-gradient(135deg, #3b0810 0%, #5e0d19 48%, #2e050b 100%);
+      color: #fdf6e7;
+    }
+    .theme-maroon .card-border-outer { border-color: #e0b84c; }
+    .theme-maroon .card-border-inner { border-color: rgba(224, 184, 76, 0.55); }
+    .theme-maroon .accent-text { color: #f3ce6d; }
+    .theme-maroon .title-text { color: #fae096; }
+    .theme-maroon .label-text { color: #f2d5ce; }
+    .theme-maroon .value-text { color: #ffffff; }
+    .theme-maroon .footer-bar { background: linear-gradient(90deg, #997014 0%, #d9ae3b 50%, #997014 100%); color: #2b060b; }
+    .theme-maroon .divider-line { background: linear-gradient(90deg, transparent, #e0b84c, transparent); }
+    .theme-maroon .photo-frame { border-color: #e0b84c; background: #4a0c15; }
+    .theme-maroon .qr-box { background: #ffffff; border-color: #e0b84c; }
+    .theme-maroon .highlight-strip { background: rgba(224, 184, 76, 0.16); border: 1px solid rgba(224, 184, 76, 0.5); color: #fae096; }
+    .theme-maroon .disclaimer-text { color: #ebd0ca; }
+    .theme-maroon .corner-ornament { stroke: #e0b84c; }
+
+    /* Safe Margin Guides (Preview Only - Never Exported) */
+    .safe-margin-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+    }
+    /* 1mm Bleed = ~11.8px at 300 DPI (1035px / 87.60mm) */
+    .bleed-guide {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      border: 2px dashed rgba(239, 68, 68, 0.75);
+      border-radius: 18px;
+    }
+    /* 3mm Safe Margin inside cut edge = 4mm from canvas edge (~47px) */
+    .safe-guide {
+      position: absolute;
+      top: 47px;
+      left: 47px;
+      right: 47px;
+      bottom: 47px;
+      border: 2px dashed rgba(16, 185, 129, 0.85);
+      border-radius: 8px;
+    }
+
+    /* Subtle gold shimmer pattern overlay */
+    .card-texture {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(circle at 20% 25%, rgba(255,255,255,0.18) 0%, transparent 45%),
+                        radial-gradient(circle at 80% 75%, rgba(184,134,11,0.12) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .font-display { font-family: var(--font-display); }
+    .font-hindi { font-family: var(--font-hindi); }
+    .font-hindi-royal { font-family: var(--font-hindi-royal); }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #ede8dc; }
+    ::-webkit-scrollbar-thumb { background: #b8860b; border-radius: 999px; }
+
+    /* Export Container (Off-screen 1:1 1035x661) */
+    #export-sandbox {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 1035px;
+      height: 661px;
+      overflow: hidden;
+      z-index: -1;
+    }
+
+    /* Toast Notification */
+    .toast-enter {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .toast-hidden {
+      transform: translateY(24px);
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION / HEADER -->
+  <header class="bg-[#1c130d] text-[#fdf8ec] border-b-2 border-[#b8860b] sticky top-0 z-30 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Mini Brand Icon -->
+        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-[#d4af37] to-[#8a6508] flex items-center justify-center shadow-inner shrink-0">
+          <svg class="w-6 h-6 text-[#1c130d]" viewBox="0 0 64 64" fill="currentColor">
+            <path d="M18 10h28l12 16L32 56 6 26 18 10zm4.5 5L14 26h36l-8.5-11h-19zM16.5 30L32 49.5 47.5 30h-31z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display text-base sm:text-lg font-bold tracking-wide text-[#f4d77b] leading-tight">
+            Suresh Jewellery Shop
+          </h1>
+          <p class="text-[11px] sm:text-xs text-[#d6c9b4] leading-tight">
+            Digital Authenticity Certificate Studio • Varanasi
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="open-history-btn" type="button" class="px-3 py-2 rounded-lg bg-[#2e2017] hover:bg-[#3f2c20] border border-[#b8860b]/50 text-[#f5e3b3] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>History</span>
+          <span id="history-count-badge" class="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#b8860b] text-[#1c130d] text-[10px] font-bold leading-none">0</span>
+        </button>
+
+        <button id="open-settings-btn" type="button" class="px-3 py-2 rounded-lg bg-[#2e2017] hover:bg-[#3f2c20] border border-[#b8860b]/50 text-[#f5e3b3] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Settings</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- EPSON L8050 PRINT TIP BANNER -->
+  <div class="bg-gradient-to-r from-[#5c0d16] via-[#7a1420] to-[#5c0d16] text-[#fdf6e7] border-b border-[#b8860b]/60">
+    <div class="max-w-7xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] sm:text-xs font-medium tracking-wide">
+      <span class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-[#f5d77f] inline-block"></span>
+        <strong>Epson L8050 Calibrated:</strong>
+      </span>
+      <span>Media: <strong>PVC ID Card</strong></span>
+      <span class="opacity-50">•</span>
+      <span>Quality: <strong>Economy</strong></span>
+      <span class="opacity-50">•</span>
+      <span>Bleed: <strong>1mm (87.6 × 55.98 mm / 1035 × 661 px)</strong></span>
+      <span class="opacity-50">•</span>
+      <span>Dry: <strong>24 hrs</strong></span>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="max-w-7xl w-full mx-auto px-3 sm:px-5 py-5 flex-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: CONTROLS PANEL -->
+      <section class="lg:col-span-5 bg-white rounded-2xl shadow-md border border-[#e3dac6] p-4 sm:p-5 space-y-5">
+
+        <!-- Theme Switcher -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#6b101b] mb-2">
+            Card Background Theme
+          </label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-theme="theme-ivory" class="theme-btn active rounded-xl p-2 border-2 border-[#b8860b] bg-gradient-to-br from-[#fdf8ec] to-[#ecd5a2] text-[#1f160d] text-xs font-bold shadow-sm transition cursor-pointer">
+              Royal Ivory
+            </button>
+            <button type="button" data-theme="theme-navy" class="theme-btn rounded-xl p-2 border-2 border-transparent bg-gradient-to-br from-[#0b162c] to-[#1a315c] text-[#f5d77f] text-xs font-bold shadow-sm transition cursor-pointer">
+              Midnight Navy
+            </button>
+            <button type="button" data-theme="theme-maroon" class="theme-btn rounded-xl p-2 border-2 border-transparent bg-gradient-to-br from-[#3b0810] to-[#6b101b] text-[#fae096] text-xs font-bold shadow-sm transition cursor-pointer">
+              Deep Maroon
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-[#ece4d3]" />
+
+        <!-- Certificate Details Form -->
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-[#1f160d]">
+              Jewellery Details
+            </h2>
+            <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#fdf3d7] text-[#8f6506] border border-[#e3c878]">
+              Live Sync
+            </span>
+          </div>
+
+          <!-- CM/L No. Toggle & Input -->
+          <div class="bg-[#faf7f0] rounded-xl p-3 border border-[#e8dfd0] space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="input-cml" class="text-xs font-semibold text-[#3f2f1e]">CM/L No. (Optional)</label>
+              <label class="inline-flex items-center cursor-pointer gap-2">
+                <span class="text-[11px] font-medium text-[#6b5a45]" id="cml-toggle-label">Show</span>
+                <input id="toggle-cml" type="checkbox" checked class="sr-only peer" />
+                <div class="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-[#6b101b]"></div>
+              </label>
+            </div>
+            <input id="input-cml" type="text" value="9390502422" placeholder="Enter CM/L Number"
+              class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#b8860b] bg-white" />
+          </div>
+
+          <!-- Metal Type -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="select-metal" class="block text-xs font-semibold text-[#3f2f1e] mb-1">Metal Type</label>
+              <select id="select-metal" class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#b8860b] bg-white">
+                <option value="Gold Ornaments">Gold Ornaments</option>
+                <option value="Silver Ornaments">Silver Ornaments</option>
+                <option value="Diamond Ornaments">Diamond Ornaments</option>
+                <option value="Platinum Ornaments">Platinum Ornaments</option>
+                <option value="__custom__">Custom...</option>
+              </select>
+              <input id="input-metal-custom" type="text" placeholder="Type custom metal"
+                class="hidden mt-2 w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+            </div>
+
+            <!-- Item Name -->
+            <div>
+              <label for="select-item" class="block text-xs font-semibold text-[#3f2f1e] mb-1">Item Name</label>
+              <select id="select-item" class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#b8860b] bg-white">
+                <!-- Populated dynamically -->
+              </select>
+              <input id="input-item-custom" type="text" placeholder="Type custom item name"
+                class="hidden mt-2 w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+            </div>
+          </div>
+
+          <!-- Weight & Carat -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="input-weight" class="block text-xs font-semibold text-[#3f2f1e] mb-1">Weight (in Grams)</label>
+              <div class="relative">
+                <input id="input-weight" type="number" step="0.001" min="0" value="7.020" placeholder="7.020"
+                  class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 pr-12 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6b5a45]">GM</span>
+              </div>
+            </div>
+
+            <div>
+              <label for="select-purity" class="block text-xs font-semibold text-[#3f2f1e] mb-1">Carat / Purity</label>
+              <select id="select-purity" class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#b8860b] bg-white">
+                <option value="18K / 75%" selected>18K / 75%</option>
+                <option value="22K / 91.6%">22K / 91.6%</option>
+                <option value="24K / 99.9%">24K / 99.9%</option>
+                <option value="14K / 58.5%">14K / 58.5%</option>
+                <option value="925 Silver">925 Silver</option>
+                <option value="__custom__">Custom...</option>
+              </select>
+              <input id="input-purity-custom" type="text" placeholder="e.g. 20K / 83.3%"
+                class="hidden mt-2 w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+            </div>
+          </div>
+
+          <!-- HUID No. -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="input-huid" class="block text-xs font-semibold text-[#3f2f1e]">HUID No. (6-Digit Alphanumeric)</label>
+              <span id="huid-counter" class="text-[11px] font-bold text-[#8f6506]">6 / 6</span>
+            </div>
+            <input id="input-huid" type="text" maxlength="6" value="AB1234" placeholder="e.g. AB1234"
+              class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-bold tracking-[0.22em] uppercase focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+          </div>
+
+          <!-- Item Photo Upload / Mobile Camera -->
+          <div class="bg-[#faf7f0] rounded-xl p-3 border border-[#e8dfd0] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-semibold text-[#3f2f1e]">Jewellery Item Photo</label>
+              <button id="btn-clear-photo" type="button" class="text-[11px] font-semibold text-[#6b101b] hover:underline hidden cursor-pointer">
+                Remove Photo
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#6b101b] hover:bg-[#520c14] text-white text-xs font-semibold cursor-pointer shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                <span>Take Photo</span>
+                <input id="input-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+              </label>
+
+              <label class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white hover:bg-[#f5efe0] text-[#3f2f1e] border border-[#b8860b] text-xs font-semibold cursor-pointer shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                </svg>
+                <span>Upload Photo</span>
+                <input id="input-upload" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-[#ece4d3]" />
+
+        <!-- Export & Print Actions -->
+        <div class="space-y-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-[#1f160d]">
+            Export & Print (300 DPI)
+          </h2>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-export-front" type="button" class="py-2.5 px-3 rounded-xl bg-[#1f160d] hover:bg-[#352617] text-[#f5d77f] text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+              <span>Front PNG</span>
+            </button>
+            <button id="btn-export-back" type="button" class="py-2.5 px-3 rounded-xl bg-[#1f160d] hover:bg-[#352617] text-[#f5d77f] text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+              <span>Back PNG</span>
+            </button>
+          </div>
+
+          <button id="btn-export-pdf" type="button" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#b8860b] via-[#d4af37] to-[#b8860b] hover:brightness-105 text-[#1c130d] text-sm font-bold flex items-center justify-center gap-2 shadow-md transition cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+            </svg>
+            <span>Download Print-Ready PDF (Front & Back)</span>
+          </button>
+
+          <button id="btn-save-history" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#2e2017] hover:bg-[#3f2c20] text-[#f5d77f] border border-[#b8860b]/60 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+            </svg>
+            <span>Save Record to Cloud History</span>
+          </button>
+        </div>
+
+        <hr class="border-[#ece4d3]" />
+
+        <!-- WhatsApp Direct Share -->
+        <div class="bg-[#eefaf1] rounded-xl p-3.5 border border-[#a7e0b8] space-y-2.5">
+          <label for="input-whatsapp" class="block text-xs font-bold text-[#14532d]">
+            Direct WhatsApp Share (Digital Copy)
+          </label>
+          <div class="flex gap-2">
+            <div class="flex items-center px-2.5 rounded-lg bg-white border border-[#a7e0b8] text-xs font-bold text-[#14532d]">
+              +91
+            </div>
+            <input id="input-whatsapp" type="tel" maxlength="10" placeholder="Customer 10-digit mobile"
+              class="flex-1 rounded-lg border border-[#a7e0b8] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#22c55e] bg-white" />
+          </div>
+          <button id="btn-whatsapp" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer">
+            <svg id="whatsapp-btn-icon" class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+              <path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.46 0 .1 5.36.1 11.96c0 2.11.55 4.17 1.6 5.99L0 24l6.2-1.62a11.94 11.94 0 005.86 1.5h.01c6.6 0 11.96-5.36 11.96-11.96 0-3.2-1.24-6.2-3.51-8.44zM12.07 21.85h-.01a9.87 9.87 0 01-5.04-1.38l-.36-.22-3.68.96.98-3.59-.24-.37a9.88 9.88 0 01-1.52-5.29c0-5.45 4.44-9.89 9.89-9.89 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 012.89 6.99c0 5.45-4.44 9.89-9.9 9.89zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.47-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z"/>
+            </svg>
+            <svg id="whatsapp-btn-spinner" class="w-4 h-4 animate-spin hidden shrink-0" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="whatsapp-btn-text">Share PDF on WhatsApp</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: LIVE CARD PREVIEW -->
+      <section class="lg:col-span-7 space-y-4">
+
+        <!-- Preview Toolbar -->
+        <div class="bg-white rounded-2xl shadow-sm border border-[#e3dac6] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button id="view-both-btn" type="button" class="view-btn px-3 py-1.5 rounded-lg bg-[#6b101b] text-white text-xs font-semibold cursor-pointer transition">
+              Both Sides
+            </button>
+            <button id="view-front-btn" type="button" class="view-btn px-3 py-1.5 rounded-lg bg-[#f3ede0] text-[#3f2f1e] text-xs font-semibold cursor-pointer transition">
+              Front Only
+            </button>
+            <button id="view-back-btn" type="button" class="view-btn px-3 py-1.5 rounded-lg bg-[#f3ede0] text-[#3f2f1e] text-xs font-semibold cursor-pointer transition">
+              Back Only
+            </button>
+          </div>
+
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#3f2f1e]">
+            <input id="toggle-safe-margin" type="checkbox" checked class="w-4 h-4 accent-[#6b101b] rounded cursor-pointer" />
+            <span>Show 3mm Safe Margin</span>
+          </label>
+        </div>
+
+        <!-- Safe Margin Legend -->
+        <div id="margin-legend" class="flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[#5c4a36]">
+          <span class="flex items-center gap-1.5">
+            <span class="w-4 border-t-2 border-dashed border-red-500 inline-block"></span>
+            CR80 Cut Edge (85.6 × 53.98 mm)
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-4 border-t-2 border-dashed border-emerald-500 inline-block"></span>
+            3mm Safe Zone (Preview only)
+          </span>
+        </div>
+
+        <!-- FRONT CARD WRAPPER -->
+        <div id="front-wrapper" class="space-y-1.5">
+          <div class="flex items-center justify-between px-1 max-w-[620px] mx-auto">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#6b101b]">Front Side</span>
+            <span class="text-[11px] text-[#6b5a45]">87.60 × 55.98 mm (1mm Bleed)</span>
+          </div>
+
+          <div class="pvc-card-stage" data-stage="front">
+            <!-- ACTUAL 1035x661 FRONT CARD CANVAS -->
+            <div id="card-front" class="pvc-card-canvas theme-ivory">
+              <div class="card-texture"></div>
+
+              <!-- Double Royal Borders (positioned cleanly inside bleed) -->
+              <div class="card-border-outer absolute inset-[18px] border-[4px] rounded-[16px] pointer-events-none"></div>
+              <div class="card-border-inner absolute inset-[28px] border-[1.5px] rounded-[12px] pointer-events-none"></div>
+
+              <!-- Corner Ornaments SVG -->
+              <svg class="absolute top-[22px] left-[22px] w-10 h-10 corner-ornament pointer-events-none" viewBox="0 0 40 40" fill="none" stroke-width="2.5">
+                <path d="M2 22V6a4 4 0 014-4h16M2 14h8a4 4 0 004-4V2"/>
+              </svg>
+              <svg class="absolute top-[22px] right-[22px] w-10 h-10 corner-ornament pointer-events-none" viewBox="0 0 40 40" fill="none" stroke-width="2.5">
+                <path d="M38 22V6a4 4 0 00-4-4H18M38 14h-8a4 4 0 01-4-4V2"/>
+              </svg>
+              <svg class="absolute bottom-[22px] left-[22px] w-10 h-10 corner-ornament pointer-events-none" viewBox="0 0 40 40" fill="none" stroke-width="2.5">
+                <path d="M2 18v16a4 4 0 004 4h16M2 26h8a4 4 0 014 4v8"/>
+              </svg>
+              <svg class="absolute bottom-[22px] right-[22px] w-10 h-10 corner-ornament pointer-events-none" viewBox="0 0 40 40" fill="none" stroke-width="2.5">
+                <path d="M38 18v16a4 4 0 01-4 4H18M38 26h-8a4 4 0 00-4 4v8"/>
+              </svg>
+
+              <!-- Safe Margin Guides Overlay (Removed during export) -->
+              <div class="safe-margin-overlay">
+                <div class="bleed-guide"></div>
+                <div class="safe-guide"></div>
+              </div>
+
+              <!-- CARD CONTENT -->
+              <div class="relative z-10 h-full w-full px-[58px] py-[44px] flex flex-col justify-between">
+
+                <!-- Top Invocation -->
+                <div class="text-center">
+                  <p class="font-hindi accent-text text-[21px] font-bold tracking-wider leading-none">
+                    || श्री गणेशाय नमः ||
+                  </p>
+                </div>
+
+                <!-- Header Row: SJS Logo + Shop Name (NO ADDRESS) | BIS Logo -->
+                <div class="flex items-center justify-between gap-3 -mt-1">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <!-- Inline SVG Crown-Topped Faceted SJS Diamond Crest -->
+                    <svg width="96" height="84" viewBox="0 0 120 104" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0 drop-shadow-sm">
+                      <defs>
+                        <linearGradient id="sjsGoldGradFront" x1="12" y1="8" x2="108" y2="98" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stop-color="#f3d27a"/>
+                          <stop offset="45%" stop-color="#c9961d"/>
+                          <stop offset="100%" stop-color="#7a1420"/>
+                        </linearGradient>
+                        <linearGradient id="sjsFacetGradFront" x1="60" y1="22" x2="60" y2="98" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stop-color="#fff8e1" stop-opacity="0.34"/>
+                          <stop offset="55%" stop-color="#b8860b" stop-opacity="0.16"/>
+                          <stop offset="100%" stop-color="#3b0810" stop-opacity="0.45"/>
+                        </linearGradient>
+                        <linearGradient id="sjsStrokeFront" x1="0" y1="0" x2="120" y2="104" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stop-color="#fae096"/>
+                          <stop offset="50%" stop-color="#9e720a"/>
+                          <stop offset="100%" stop-color="#5e0d16"/>
+                        </linearGradient>
+                      </defs>
+                      <!-- Royal Crown perched symmetrically atop diamond -->
+                      <path d="M40 22L44 10L53 17L60 7L67 17L76 10L80 22H40Z" fill="url(#sjsGoldGradFront)" stroke="url(#sjsStrokeFront)" stroke-width="1.6" stroke-linejoin="round"/>
+                      <circle cx="44" cy="9" r="2.2" fill="#f5d77f" stroke="#7a1420" stroke-width="0.9"/>
+                      <circle cx="60" cy="6" r="2.6" fill="#fae096" stroke="#7a1420" stroke-width="0.9"/>
+                      <circle cx="76" cy="9" r="2.2" fill="#f5d77f" stroke="#7a1420" stroke-width="0.9"/>
+                      <!-- Main Outer Faceted Diamond -->
+                      <polygon points="28,23 92,23 114,45 60,99 6,45" fill="url(#sjsGoldGradFront)" stroke="url(#sjsStrokeFront)" stroke-width="2.4" stroke-linejoin="round"/>
+                      <!-- Inner Diamond Rim -->
+                      <polygon points="31,27 89,27 108,45 60,93 12,45" fill="url(#sjsFacetGradFront)" stroke="#fae096" stroke-width="1.1" stroke-linejoin="round"/>
+                      <!-- Symmetrical Facet Lines -->
+                      <line x1="6" y1="45" x2="114" y2="45" stroke="#fae096" stroke-width="1.1" stroke-opacity="0.85"/>
+                      <line x1="28" y1="23" x2="40" y2="45" stroke="#fae096" stroke-width="0.9" stroke-opacity="0.7"/>
+                      <line x1="92" y1="23" x2="80" y2="45" stroke="#fae096" stroke-width="0.9" stroke-opacity="0.7"/>
+                      <line x1="40" y1="45" x2="60" y2="99" stroke="#fae096" stroke-width="1" stroke-opacity="0.8"/>
+                      <line x1="80" y1="45" x2="60" y2="99" stroke="#fae096" stroke-width="1" stroke-opacity="0.8"/>
+                      <!-- Balanced Serif S - J - S Emblem (No Overlap / No Clipping) -->
+                      <text x="33" y="61" text-anchor="middle" fill="#fff8e7" font-family="Playfair Display, Cinzel, serif" font-weight="700" font-size="18">S</text>
+                      <text x="60" y="72" text-anchor="middle" fill="#ffffff" font-family="Cinzel, Playfair Display, serif" font-weight="800" font-size="34">J</text>
+                      <text x="87" y="61" text-anchor="middle" fill="#fff8e7" font-family="Playfair Display, Cinzel, serif" font-weight="700" font-size="18">S</text>
+                    </svg>
+                    <div class="min-w-0">
+                      <h2 class="font-display value-text text-[35px] font-extrabold tracking-[0.04em] whitespace-nowrap leading-tight">
+                        Suresh Jewellery Shop
+                      </h2>
+                      <div class="divider-line h-[2.5px] w-full mt-1"></div>
+                    </div>
+                  </div>
+
+                  <!-- Inline SVG BIS Hallmark Triangle Logo -->
+                  <div class="flex flex-col items-center shrink-0">
+                    <svg width="86" height="68" viewBox="0 0 120 94" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M60 6L112 76C114 79 112 83 108 83H12C8 83 6 79 8 76L60 6Z" fill="#0d47a1" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+                      <path d="M60 22L92 67H28L60 22Z" fill="#ffffff"/>
+                      <circle cx="60" cy="54" r="10.5" fill="#d32f2f"/>
+                      <text x="60" y="18" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.5">BIS</text>
+                    </svg>
+                    <span class="font-hindi label-text text-[12px] font-bold tracking-tight -mt-1 whitespace-nowrap">
+                      मानकः पथप्रदर्शकः
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Main Certificate Title -->
+                <div class="text-center my-1">
+                  <div class="inline-flex items-center justify-center h-[46px] px-8 py-0 rounded-full highlight-strip">
+                    <h3 class="font-display title-text text-[27px] font-extrabold tracking-[0.14em] leading-none m-0 p-0">
+                      <span class="pdf-nudge-title inline-block leading-none">CERTIFICATE OF AUTHENTICITY</span>
+                    </h3>
+                  </div>
+                </div>
+
+                <!-- Middle Split: Left Fields | Right Photo -->
+                <div class="flex items-center justify-between gap-8 my-2">
+                  <!-- Left Details Grid -->
+                  <div class="flex-1 grid grid-cols-[200px_18px_1fr] gap-y-[10px] items-baseline text-[25px] leading-snug">
+                    <ng-cml id="preview-cml-row" class="contents">
+                      <span class="label-text font-semibold">CM/L No.</span>
+                      <span class="label-text font-bold">:</span>
+                      <span id="preview-cml" class="value-text font-bold tracking-wide">9390502422</span>
+                    </ng-cml>
+
+                    <span class="label-text font-semibold">Metal Type</span>
+                    <span class="label-text font-bold">:</span>
+                    <span id="preview-metal" class="value-text font-bold">Gold Ornaments</span>
+
+                    <span class="label-text font-semibold">Item Name</span>
+                    <span class="label-text font-bold">:</span>
+                    <span id="preview-item" class="value-text font-bold">Locket</span>
+
+                    <span class="label-text font-semibold">Weight</span>
+                    <span class="label-text font-bold">:</span>
+                    <span id="preview-weight" class="value-text font-bold">7.020 GM</span>
+
+                    <span class="label-text font-semibold">HUID No.</span>
+                    <span class="label-text font-bold">:</span>
+                    <span id="preview-huid" class="accent-text font-extrabold tracking-[0.16em]">AB1234</span>
+
+                    <span class="label-text font-semibold">Carat / Purity</span>
+                    <span class="label-text font-bold">:</span>
+                    <span id="preview-purity" class="value-text font-bold">18K / 75%</span>
+                  </div>
+
+                  <!-- Right Photo Frame -->
+                  <div class="flex flex-col items-center shrink-0">
+                    <div class="photo-frame w-[235px] h-[235px] rounded-[16px] border-[3.5px] shadow-inner overflow-hidden flex items-center justify-center relative">
+                      <img id="preview-photo" src="" alt="Jewellery Item" class="w-full h-full object-cover hidden" />
+                      <!-- Golden Placeholder SVG -->
+                      <div id="preview-photo-placeholder" class="flex flex-col items-center justify-center text-center p-4">
+                        <svg width="88" height="88" viewBox="0 0 88 88" fill="none">
+                          <circle cx="44" cy="48" r="26" stroke="#b8860b" stroke-width="3" stroke-dasharray="5 3"/>
+                          <path d="M44 14l9 14H35l9-14z" fill="#d4af37"/>
+                          <circle cx="44" cy="48" r="14" stroke="#b8860b" stroke-width="2.5"/>
+                          <path d="M44 38v20M34 48h20" stroke="#b8860b" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                        <span class="text-[15px] font-semibold label-text mt-1">Item Photo</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Footer Disclaimer -->
+                <div class="text-center pt-1.5 border-t border-[#b8860b]/40">
+                  <p class="disclaimer-text text-[15px] font-semibold leading-tight">
+                    The above information derived is as per specification of BIS
+                  </p>
+                  <p class="disclaimer-text text-[13.5px] font-medium leading-tight mt-0.5 opacity-90">
+                    The Card is Subject To Terms &amp; Conditions Of Company In Force From Time To Time
+                  </p>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BACK CARD WRAPPER -->
+        <div id="back-wrapper" class="space-y-1.5">
+          <div class="flex items-center justify-between px-1 max-w-[620px] mx-auto">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#6b101b]">Back Side</span>
+            <span class="text-[11px] text-[#6b5a45]">87.60 × 55.98 mm (1mm Bleed)</span>
+          </div>
+
+          <div class="pvc-card-stage" data-stage="back">
+            <!-- ACTUAL 1035x661 BACK CARD CANVAS -->
+            <div id="card-back" class="pvc-card-canvas theme-ivory">
+              <div class="card-texture"></div>
+
+              <!-- Double Royal Borders -->
+              <div class="card-border-outer absolute inset-[18px] border-[4px] rounded-[16px] pointer-events-none"></div>
+              <div class="card-border-inner absolute inset-[28px] border-[1.5px] rounded-[12px] pointer-events-none"></div>
+
+              <!-- Safe Margin Guides Overlay -->
+              <div class="safe-margin-overlay">
+                <div class="bleed-guide"></div>
+                <div class="safe-guide"></div>
+              </div>
+
+              <!-- BACK CONTENT -->
+              <div class="relative z-10 h-full w-full flex flex-col justify-between">
+
+                <div class="px-[58px] pt-[46px] flex flex-col justify-between flex-1">
+                  <!-- Header Row -->
+                  <div class="flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                      <!-- Inline SVG Crown-Topped Faceted SJS Diamond Crest (Back) -->
+                      <svg width="90" height="78" viewBox="0 0 120 104" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0 drop-shadow-sm">
+                        <defs>
+                          <linearGradient id="sjsGoldGradBack" x1="12" y1="8" x2="108" y2="98" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#f3d27a"/>
+                            <stop offset="45%" stop-color="#c9961d"/>
+                            <stop offset="100%" stop-color="#7a1420"/>
+                          </linearGradient>
+                          <linearGradient id="sjsFacetGradBack" x1="60" y1="22" x2="60" y2="98" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#fff8e1" stop-opacity="0.34"/>
+                            <stop offset="55%" stop-color="#b8860b" stop-opacity="0.16"/>
+                            <stop offset="100%" stop-color="#3b0810" stop-opacity="0.45"/>
+                          </linearGradient>
+                          <linearGradient id="sjsStrokeBack" x1="0" y1="0" x2="120" y2="104" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#fae096"/>
+                            <stop offset="50%" stop-color="#9e720a"/>
+                            <stop offset="100%" stop-color="#5e0d16"/>
+                          </linearGradient>
+                        </defs>
+                        <path d="M40 22L44 10L53 17L60 7L67 17L76 10L80 22H40Z" fill="url(#sjsGoldGradBack)" stroke="url(#sjsStrokeBack)" stroke-width="1.6" stroke-linejoin="round"/>
+                        <circle cx="44" cy="9" r="2.2" fill="#f5d77f" stroke="#7a1420" stroke-width="0.9"/>
+                        <circle cx="60" cy="6" r="2.6" fill="#fae096" stroke="#7a1420" stroke-width="0.9"/>
+                        <circle cx="76" cy="9" r="2.2" fill="#f5d77f" stroke="#7a1420" stroke-width="0.9"/>
+                        <polygon points="28,23 92,23 114,45 60,99 6,45" fill="url(#sjsGoldGradBack)" stroke="url(#sjsStrokeBack)" stroke-width="2.4" stroke-linejoin="round"/>
+                        <polygon points="31,27 89,27 108,45 60,93 12,45" fill="url(#sjsFacetGradBack)" stroke="#fae096" stroke-width="1.1" stroke-linejoin="round"/>
+                        <line x1="6" y1="45" x2="114" y2="45" stroke="#fae096" stroke-width="1.1" stroke-opacity="0.85"/>
+                        <line x1="28" y1="23" x2="40" y2="45" stroke="#fae096" stroke-width="0.9" stroke-opacity="0.7"/>
+                        <line x1="92" y1="23" x2="80" y2="45" stroke="#fae096" stroke-width="0.9" stroke-opacity="0.7"/>
+                        <line x1="40" y1="45" x2="60" y2="99" stroke="#fae096" stroke-width="1" stroke-opacity="0.8"/>
+                        <line x1="80" y1="45" x2="60" y2="99" stroke="#fae096" stroke-width="1" stroke-opacity="0.8"/>
+                        <text x="33" y="61" text-anchor="middle" fill="#fff8e7" font-family="Playfair Display, Cinzel, serif" font-weight="700" font-size="18">S</text>
+                        <text x="60" y="72" text-anchor="middle" fill="#ffffff" font-family="Cinzel, Playfair Display, serif" font-weight="800" font-size="34">J</text>
+                        <text x="87" y="61" text-anchor="middle" fill="#fff8e7" font-family="Playfair Display, Cinzel, serif" font-weight="700" font-size="18">S</text>
+                      </svg>
+                      <div class="min-w-0">
+                        <h2 class="font-hindi-royal value-text text-[40px] font-extrabold tracking-wide leading-tight whitespace-nowrap">
+                          सुरेश ज्वेलरी शॉप
+                        </h2>
+                        <p class="font-hindi accent-text text-[21px] font-bold mt-1 leading-none">
+                          आप की संतुष्टि हमारा प्रथम कर्तव्य
+                        </p>
+                      </div>
+                    </div>
+
+                    <!-- BIS Logo -->
+                    <div class="flex flex-col items-center shrink-0">
+                      <svg width="82" height="65" viewBox="0 0 120 94" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M60 6L112 76C114 79 112 83 108 83H12C8 83 6 79 8 76L60 6Z" fill="#0d47a1" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+                        <path d="M60 22L92 67H28L60 22Z" fill="#ffffff"/>
+                        <circle cx="60" cy="54" r="10.5" fill="#d32f2f"/>
+                        <text x="60" y="18" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.5">BIS</text>
+                      </svg>
+                      <span class="font-hindi label-text text-[12px] font-bold tracking-tight -mt-1 whitespace-nowrap">
+                        मानकः पथप्रदर्शकः
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="divider-line h-[2px] w-full my-2"></div>
+
+                  <!-- Body: Left Hindi Copy | Right QR Codes -->
+                  <div class="flex items-center justify-between gap-7 flex-1 my-1">
+                    <!-- Hindi Content -->
+                    <div class="flex-1 font-hindi space-y-3 text-[19.5px] leading-[1.45]">
+                      <p class="value-text font-medium text-justify">
+                        ● सुरेश ज्वेलरी शॉप से आभूषण खरीदने के लिए बहुत-बहुत धन्यवाद! आपके भरोसे और सहयोग से ही हम आपको बेहतरीन और शुद्धता से परिपूर्ण आभूषण उपलब्ध करा पाते हैं। हम आशा करते हैं कि आपकी नई खरीदारी आपके जीवन में ढेर सारी खुशियां लेकर आए।
+                      </p>
+                      <p class="value-text font-medium text-justify">
+                        ● <strong>HUID No.</strong> (hallmark unique identity number) 6 अंको का एक विशिष्ट अल्फ़ान्यूमेरिक (अक्षरों और अंकों का मिश्रण) कोड होता है जिस नंबर को <strong>BIS CARE App</strong> मे चेक कर सकते है।
+                      </p>
+
+                      <!-- Closing Note -->
+                      <div class="pt-1 text-center">
+                        <div class="inline-flex items-center justify-center gap-2 h-[48px] px-7 py-0 rounded-full highlight-strip">
+                          <span class="pdf-nudge-hindi inline-flex items-center justify-center gap-2 font-hindi text-[22px] font-extrabold tracking-wide leading-none">
+                            <span>🙏</span>
+                            <span>दुबारा सेवा का मौका अवश्य दें</span>
+                            <span>🙏</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Right QR Code Slots -->
+                    <div class="flex flex-col items-center justify-center gap-3 shrink-0 w-[195px]">
+                      <!-- QR Slot 1 -->
+                      <div class="flex flex-col items-center text-center">
+                        <div class="qr-box p-2 rounded-xl border-[2.5px] shadow-sm">
+                          <canvas id="qr-canvas-1" width="128" height="128" class="w-[128px] h-[128px] block"></canvas>
+                          <img id="qr-custom-1" src="" alt="BIS Care QR" class="w-[128px] h-[128px] object-contain hidden" />
+                        </div>
+                        <p class="font-hindi label-text text-[13px] font-bold leading-tight mt-1.5">
+                          स्कैन करे और "BIS CARE"<br />App Download करे
+                        </p>
+                      </div>
+
+                      <!-- QR Slot 2 (Optional Toggleable) -->
+                      <div id="qr-slot-2-wrapper" class="hidden flex flex-col items-center text-center">
+                        <div class="qr-box p-1.5 rounded-xl border-[2px] shadow-sm">
+                          <canvas id="qr-canvas-2" width="88" height="88" class="w-[88px] h-[88px] block"></canvas>
+                          <img id="qr-custom-2" src="" alt="Tutorial QR" class="w-[88px] h-[88px] object-contain hidden" />
+                        </div>
+                        <p id="qr-slot-2-label" class="font-hindi label-text text-[11px] font-bold leading-tight mt-1">
+                          HUID वीडियो ट्यूटोरियल
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Bottom Full-Width Branch Bar -->
+                <div class="footer-bar w-full py-3.5 px-6 text-center mt-2">
+                  <p class="font-display text-[22px] font-bold tracking-wider">
+                    Add -- 1-Kajisarai / 2-Shivpur / 3-Harahua , Varanasi
+                  </p>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- ADMIN / SETTINGS DRAWER -->
+  <div id="settings-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-[#d6c9b4] max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-5">
+      <div class="flex items-center justify-between border-b border-[#ece4d3] pb-3">
+        <div>
+          <h3 class="font-display text-lg font-bold text-[#6b101b]">Admin & Card Settings</h3>
+          <p class="text-xs text-[#6b5a45]">Saved automatically in browser localStorage</p>
+        </div>
+        <button id="close-settings-btn" type="button" class="w-8 h-8 rounded-full bg-[#f3ede0] hover:bg-[#e5dcc8] flex items-center justify-center text-[#3f2f1e] font-bold cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <!-- Default CM/L No. -->
+      <div class="space-y-1.5">
+        <label for="setting-cml" class="block text-xs font-bold uppercase tracking-wider text-[#3f2f1e]">Default CM/L No.</label>
+        <input id="setting-cml" type="text" value="9390502422" placeholder="e.g. 9390502422"
+          class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+      </div>
+
+      <hr class="border-[#ece4d3]" />
+
+      <!-- Custom Jewellery Items -->
+      <div class="space-y-2">
+        <label class="block text-xs font-bold uppercase tracking-wider text-[#3f2f1e]">Custom Jewellery Items</label>
+        <div class="flex gap-2">
+          <input id="setting-new-item" type="text" placeholder="e.g. Maang Tikka, Nath"
+            class="flex-1 rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+          <button id="btn-add-item" type="button" class="px-4 py-2 rounded-lg bg-[#6b101b] hover:bg-[#520c14] text-white text-xs font-bold cursor-pointer transition">
+            Add
+          </button>
+        </div>
+        <div id="custom-items-chips" class="flex flex-wrap gap-1.5 pt-1"></div>
+      </div>
+
+      <hr class="border-[#ece4d3]" />
+
+      <!-- QR Code 1 (BIS Care App) -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold uppercase tracking-wider text-[#3f2f1e]">QR Code 1 (BIS Care App)</label>
+          <button id="reset-qr-1" type="button" class="text-[11px] font-semibold text-[#6b101b] hover:underline cursor-pointer">Reset Default</button>
+        </div>
+        <label class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-[#faf7f0] hover:bg-[#f3ede0] border border-dashed border-[#b8860b] text-xs font-semibold text-[#3f2f1e] cursor-pointer transition">
+          <span>Upload Custom QR 1 Image</span>
+          <input id="upload-qr-1" type="file" accept="image/*" class="hidden" />
+        </label>
+      </div>
+
+      <!-- QR Code 2 (Optional Tutorial / Store Link) -->
+      <div class="space-y-2.5 bg-[#faf7f0] rounded-xl p-3 border border-[#e8dfd0]">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold uppercase tracking-wider text-[#3f2f1e]">QR Code 2 (Optional)</label>
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#3f2f1e]">
+            <input id="toggle-qr-2" type="checkbox" class="w-4 h-4 accent-[#6b101b] rounded cursor-pointer" />
+            <span>Show on Card</span>
+          </label>
+        </div>
+        <input id="setting-qr-2-label" type="text" value="HUID वीडियो ट्यूटोरियल" placeholder="QR 2 Caption"
+          class="w-full rounded-lg border border-[#d6c9b4] px-3 py-1.5 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+        <input id="setting-qr-2-url" type="url" value="https://www.bis.gov.in" placeholder="https://..."
+          class="w-full rounded-lg border border-[#d6c9b4] px-3 py-1.5 text-xs font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+        <div class="flex items-center gap-2">
+          <label class="flex-1 flex items-center justify-center py-1.5 px-3 rounded-lg bg-white hover:bg-[#f3ede0] border border-[#b8860b] text-[11px] font-semibold text-[#3f2f1e] cursor-pointer transition">
+            <span>Upload QR 2 Image</span>
+            <input id="upload-qr-2" type="file" accept="image/*" class="hidden" />
+          </label>
+          <button id="reset-qr-2" type="button" class="px-3 py-1.5 rounded-lg bg-[#e5dcc8] hover:bg-[#d6c9b4] text-[11px] font-semibold text-[#3f2f1e] cursor-pointer">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <button id="save-settings-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#b8860b] via-[#d4af37] to-[#b8860b] text-[#1c130d] text-sm font-bold shadow-md cursor-pointer transition">
+        Save Settings
+      </button>
+    </div>
+  </div>
+
+  <!-- CERTIFICATE HISTORY DRAWER -->
+  <div id="history-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-[#d6c9b4] max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between border-b border-[#ece4d3] px-5 py-4 bg-[#faf7f0]">
+        <div>
+          <h3 class="font-display text-lg font-bold text-[#6b101b]">Certificate History</h3>
+          <p id="cloud-status-text" class="text-[11px] font-medium text-[#6b5a45]">Connecting to cloud storage...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-export-csv" type="button" class="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
+            <span>Export CSV</span>
+          </button>
+          <button id="close-history-btn" type="button" class="w-8 h-8 rounded-full bg-[#e5dcc8] hover:bg-[#d6c9b4] flex items-center justify-center text-[#3f2f1e] font-bold cursor-pointer">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-b border-[#ece4d3] bg-white">
+        <input id="history-search" type="text" placeholder="Search by HUID, Item Name, Metal, or Mobile..."
+          class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#b8860b]" />
+      </div>
+
+      <div id="history-list" class="p-4 overflow-y-auto flex-1 space-y-2.5 bg-[#f4f1ea]/50">
+        <div class="text-center py-10 text-sm text-[#6b5a45]">
+          No saved certificates yet. Click "Save Record to Cloud History" to save your first card.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Off-screen 1:1 Export Sandbox -->
+  <div id="export-sandbox"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 bg-[#1c130d] text-[#f5d77f] border border-[#b8860b] px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-semibold transition-all duration-300 toast-hidden flex items-center gap-2">
+    <span id="toast-message">Ready</span>
+  </div>
+
+  <script>
+    (function () {
+      const DEFAULT_ITEMS = [
+        'Locket', 'Ring', 'Chain', 'Necklace', 'Bangles', 'Earrings', 'Mangalsutra', 'Payal', 'Pendant'
+      ];
+
+      const STORAGE_KEY = 'sjs_certificate_settings_v1';
+
+      let state = {
+        theme: 'theme-ivory',
+        showCml: true,
+        cml: '9390502422',
+        metal: 'Gold Ornaments',
+        item: 'Locket',
+        weight: '7.020',
+        huid: 'AB1234',
+        purity: '18K / 75%',
+        photoDataUrl: '',
+        customItems: [],
+        qr1CustomUrl: '',
+        showQr2: false,
+        qr2Label: 'HUID वीडियो ट्यूटोरियल',
+        qr2Url: 'https://www.bis.gov.in',
+        qr2CustomUrl: ''
+      };
+
+      // Load saved settings from localStorage
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (saved.cml) state.cml = saved.cml;
+        if (Array.isArray(saved.customItems)) state.customItems = saved.customItems;
+        if (typeof saved.showQr2 === 'boolean') state.showQr2 = saved.showQr2;
+        if (saved.qr2Label) state.qr2Label = saved.qr2Label;
+        if (saved.qr2Url) state.qr2Url = saved.qr2Url;
+        if (saved.qr1CustomUrl) state.qr1CustomUrl = saved.qr1CustomUrl;
+        if (saved.qr2CustomUrl) state.qr2CustomUrl = saved.qr2CustomUrl;
+      } catch (e) {
+        console.warn('Could not load saved settings:', e);
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            cml: state.cml,
+            customItems: state.customItems,
+            showQr2: state.showQr2,
+            qr2Label: state.qr2Label,
+            qr2Url: state.qr2Url,
+            qr1CustomUrl: state.qr1CustomUrl,
+            qr2CustomUrl: state.qr2CustomUrl
+          }));
+        } catch (e) {
+          console.warn('Could not save settings:', e);
+        }
+      }
+
+      // Toast helper (never uses alert)
+      let toastTimer;
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        toast.classList.remove('toast-hidden');
+        toast.classList.add('toast-enter');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('toast-enter');
+          toast.classList.add('toast-hidden');
+        }, 3000);
+      }
+
+      // Scale 1035x661 internal card to fit responsive container
+      function rescaleCards() {
+        document.querySelectorAll('.pvc-card-stage').forEach(stage => {
+          const canvas = stage.querySelector('.pvc-card-canvas');
+          if (!canvas) return;
+          const scale = stage.clientWidth / 1035;
+          canvas.style.transform = `scale(${scale})`;
+        });
+      }
+
+      // Populate Item Name dropdown
+      function populateItemsDropdown() {
+        const select = document.getElementById('select-item');
+        const allItems = [...DEFAULT_ITEMS, ...state.customItems];
+        const current = state.item;
+        select.innerHTML = '';
+        allItems.forEach(item => {
+          const opt = document.createElement('option');
+          opt.value = item;
+          opt.textContent = item;
+          select.appendChild(opt);
+        });
+        const customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = 'Custom...';
+        select.appendChild(customOpt);
+
+        if (allItems.includes(current)) {
+          select.value = current;
+        }
+        renderCustomItemChips();
+      }
+
+      function renderCustomItemChips() {
+        const container = document.getElementById('custom-items-chips');
+        container.innerHTML = '';
+        state.customItems.forEach((item, idx) => {
+          const chip = document.createElement('span');
+          chip.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fdf3d7] border border-[#d4af37] text-[11px] font-semibold text-[#5e0d16]';
+          chip.innerHTML = `${item} <button type="button" data-idx="${idx}" class="font-bold hover:text-black cursor-pointer">×</button>`;
+          chip.querySelector('button').addEventListener('click', () => {
+            state.customItems.splice(idx, 1);
+            saveSettings();
+            populateItemsDropdown();
+          });
+          container.appendChild(chip);
+        });
+      }
+
+      // Render QR codes using QRious
+      function renderQRCodes() {
+        const qr1Canvas = document.getElementById('qr-canvas-1');
+        const qr1Img = document.getElementById('qr-custom-1');
+        if (state.qr1CustomUrl) {
+          qr1Img.src = state.qr1CustomUrl;
+          qr1Img.classList.remove('hidden');
+          qr1Canvas.classList.add('hidden');
+        } else {
+          qr1Img.classList.add('hidden');
+          qr1Canvas.classList.remove('hidden');
+          new QRious({
+            element: qr1Canvas,
+            value: 'https://play.google.com/store/apps/details?id=com.bis.biscare',
+            size: 256,
+            level: 'M',
+            foreground: '#1f160d',
+            background: '#ffffff'
+          });
+        }
+
+        const qr2Wrap = document.getElementById('qr-slot-2-wrapper');
+        const qr2Canvas = document.getElementById('qr-canvas-2');
+        const qr2Img = document.getElementById('qr-custom-2');
+        const qr2Label = document.getElementById('qr-slot-2-label');
+        qr2Label.textContent = state.qr2Label || 'HUID वीडियो ट्यूटोरियल';
+
+        if (state.showQr2) {
+          qr2Wrap.classList.remove('hidden');
+          if (state.qr2CustomUrl) {
+            qr2Img.src = state.qr2CustomUrl;
+            qr2Img.classList.remove('hidden');
+            qr2Canvas.classList.add('hidden');
+          } else {
+            qr2Img.classList.add('hidden');
+            qr2Canvas.classList.remove('hidden');
+            new QRious({
+              element: qr2Canvas,
+              value: state.qr2Url || 'https://www.bis.gov.in',
+              size: 180,
+              level: 'M',
+              foreground: '#1f160d',
+              background: '#ffffff'
+            });
+          }
+        } else {
+          qr2Wrap.classList.add('hidden');
+        }
+      }
+
+      // Sync state to Front & Back preview cards
+      function syncPreview() {
+        const front = document.getElementById('card-front');
+        const back = document.getElementById('card-back');
+        front.className = `pvc-card-canvas ${state.theme}`;
+        back.className = `pvc-card-canvas ${state.theme}`;
+
+        const cmlRow = document.getElementById('preview-cml-row');
+        if (state.showCml) {
+          cmlRow.style.display = 'contents';
+          document.getElementById('preview-cml').textContent = state.cml || '—';
+        } else {
+          cmlRow.style.display = 'none';
+        }
+
+        document.getElementById('preview-metal').textContent = state.metal || '—';
+        document.getElementById('preview-item').textContent = state.item || '—';
+
+        const wt = parseFloat(state.weight);
+        document.getElementById('preview-weight').textContent = isNaN(wt) ? '0.000 GM' : `${wt.toFixed(3)} GM`;
+
+        document.getElementById('preview-huid').textContent = (state.huid || '******').toUpperCase();
+        document.getElementById('preview-purity').textContent = state.purity || '—';
+
+        const img = document.getElementById('preview-photo');
+        const placeholder = document.getElementById('preview-photo-placeholder');
+        const clearBtn = document.getElementById('btn-clear-photo');
+        if (state.photoDataUrl) {
+          img.src = state.photoDataUrl;
+          img.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+          clearBtn.classList.remove('hidden');
+        } else {
+          img.classList.add('hidden');
+          placeholder.classList.remove('hidden');
+          clearBtn.classList.add('hidden');
+        }
+
+        renderQRCodes();
+        rescaleCards();
+      }
+
+      // Read uploaded image as Data URL
+      function handleImageInput(file, callback) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => callback(e.target.result);
+        reader.readAsDataURL(file);
+      }
+
+      // Render exact 1035x661 px (300 DPI) canvas via html2canvas
+      async function captureCardCanvas(elementId) {
+        const sandbox = document.getElementById('export-sandbox');
+        const source = document.getElementById(elementId);
+        const clone = source.cloneNode(true);
+        clone.style.transform = 'none';
+        clone.style.margin = '0';
+        clone.style.left = '0';
+        clone.style.top = '0';
+
+        // Remove safe margin guides for clean print output
+        clone.querySelectorAll('.safe-margin-overlay').forEach(el => el.remove());
+
+        sandbox.innerHTML = '';
+        sandbox.appendChild(clone);
+
+        // Copy live canvas pixels (for QRious canvases)
+        const srcCanvases = source.querySelectorAll('canvas');
+        const dstCanvases = clone.querySelectorAll('canvas');
+        srcCanvases.forEach((sc, i) => {
+          const dc = dstCanvases[i];
+          if (dc && sc.width > 0) {
+            dc.width = sc.width;
+            dc.height = sc.height;
+            dc.getContext('2d').drawImage(sc, 0, 0);
+          }
+        });
+
+        await document.fonts.ready;
+        const canvas = await html2canvas(clone, {
+          width: 1035,
+          height: 661,
+          scale: 1,
+          useCORS: true,
+          backgroundColor: null,
+          logging: false,
+          onclone: (clonedDoc) => {
+            // Compensate html2canvas baseline shift so text stays vertically dead-center
+            clonedDoc.querySelectorAll('.pdf-nudge-title').forEach(el => {
+              el.style.position = 'relative';
+              el.style.top = '-2.5px';
+            });
+            clonedDoc.querySelectorAll('.pdf-nudge-hindi').forEach(el => {
+              el.style.position = 'relative';
+              el.style.top = '-2.5px';
+            });
+          }
+        });
+        sandbox.innerHTML = '';
+        return canvas;
+      }
+
+      async function exportPNG(side) {
+        try {
+          showToast(`Generating ${side.toUpperCase()} 300 DPI PNG...`);
+          const canvas = await captureCardCanvas(side === 'front' ? 'card-front' : 'card-back');
+          const huidTag = (state.huid || 'BIS').replace(/[^A-Z0-9]/gi, '') || 'BIS';
+          const link = document.createElement('a');
+          link.download = `SJS_Certificate_${huidTag}_${side.toUpperCase()}.png`;
+          link.href = canvas.toDataURL('image/png', 1.0);
+          link.click();
+          showToast(`${side.toUpperCase()} PNG downloaded!`);
+        } catch (err) {
+          console.error(err);
+          showToast(`Failed to export ${side.toUpperCase()} PNG. Please try again.`);
+        }
+      }
+
+      async function generateCertificatePDFBlob() {
+        const frontCanvas = await captureCardCanvas('card-front');
+        const backCanvas = await captureCardCanvas('card-back');
+        const { jsPDF } = window.jspdf;
+
+        // Exact Epson L8050 bleed page size: 87.60 x 55.98 mm (2 pages: Front & Back)
+        const doc = new jsPDF({
+          orientation: 'landscape',
+          unit: 'mm',
+          format: [87.6, 55.98]
+        });
+
+        doc.addImage(frontCanvas.toDataURL('image/png', 1.0), 'PNG', 0, 0, 87.6, 55.98);
+        doc.addPage([87.6, 55.98], 'landscape');
+        doc.addImage(backCanvas.toDataURL('image/png', 1.0), 'PNG', 0, 0, 87.6, 55.98);
+
+        const huidTag = (state.huid || 'BIS').replace(/[^A-Z0-9]/gi, '') || 'BIS';
+        const filename = `SJS_Certificate_${huidTag}.pdf`;
+        const blob = doc.output('blob');
+        return new File([blob], filename, { type: 'application/pdf' });
+      }
+
+      async function exportPDF() {
+        try {
+          showToast('Generating 2-page Print-Ready PDF (87.6 × 55.98 mm)...');
+          const pdfFile = await generateCertificatePDFBlob();
+          const url = URL.createObjectURL(pdfFile);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = pdfFile.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Print-Ready PDF downloaded!');
+        } catch (err) {
+          console.error(err);
+          showToast('PDF export failed. Please try again.');
+        }
+      }
+
+      // Bind DOM Events
+      function bindEvents() {
+        window.addEventListener('resize', rescaleCards);
+
+        // Theme buttons
+        document.querySelectorAll('.theme-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('border-[#b8860b]', 'ring-2', 'ring-[#b8860b]'));
+            btn.classList.add('border-[#b8860b]', 'ring-2', 'ring-[#b8860b]');
+            state.theme = btn.dataset.theme;
+            syncPreview();
+          });
+        });
+
+        // View switcher (Both / Front / Back)
+        const setView = (mode) => {
+          const fw = document.getElementById('front-wrapper');
+          const bw = document.getElementById('back-wrapper');
+          fw.style.display = (mode === 'both' || mode === 'front') ? 'block' : 'none';
+          bw.style.display = (mode === 'both' || mode === 'back') ? 'block' : 'none';
+          document.querySelectorAll('.view-btn').forEach(b => {
+            b.className = 'view-btn px-3 py-1.5 rounded-lg bg-[#f3ede0] text-[#3f2f1e] text-xs font-semibold cursor-pointer transition';
+          });
+          document.getElementById(`view-${mode}-btn`).className = 'view-btn px-3 py-1.5 rounded-lg bg-[#6b101b] text-white text-xs font-semibold cursor-pointer transition';
+          rescaleCards();
+        };
+        document.getElementById('view-both-btn').addEventListener('click', () => setView('both'));
+        document.getElementById('view-front-btn').addEventListener('click', () => setView('front'));
+        document.getElementById('view-back-btn').addEventListener('click', () => setView('back'));
+
+        // Safe Margin Toggle
+        document.getElementById('toggle-safe-margin').addEventListener('change', (e) => {
+          const show = e.target.checked;
+          document.querySelectorAll('.safe-margin-overlay').forEach(el => {
+            el.style.display = show ? 'block' : 'none';
+          });
+          document.getElementById('margin-legend').style.display = show ? 'flex' : 'none';
+        });
+
+        // CM/L Toggle & Input
+        document.getElementById('toggle-cml').addEventListener('change', (e) => {
+          state.showCml = e.target.checked;
+          document.getElementById('cml-toggle-label').textContent = e.target.checked ? 'Show' : 'Hidden';
+          syncPreview();
+        });
+        document.getElementById('input-cml').addEventListener('input', (e) => {
+          state.cml = e.target.value;
+          syncPreview();
+        });
+
+        // Metal Type
+        document.getElementById('select-metal').addEventListener('change', (e) => {
+          const customInput = document.getElementById('input-metal-custom');
+          if (e.target.value === '__custom__') {
+            customInput.classList.remove('hidden');
+            state.metal = customInput.value || '';
+          } else {
+            customInput.classList.add('hidden');
+            state.metal = e.target.value;
+          }
+          syncPreview();
+        });
+        document.getElementById('input-metal-custom').addEventListener('input', (e) => {
+          state.metal = e.target.value;
+          syncPreview();
+        });
+
+        // Item Name
+        document.getElementById('select-item').addEventListener('change', (e) => {
+          const customInput = document.getElementById('input-item-custom');
+          if (e.target.value === '__custom__') {
+            customInput.classList.remove('hidden');
+            state.item = customInput.value || '';
+          } else {
+            customInput.classList.add('hidden');
+            state.item = e.target.value;
+          }
+          syncPreview();
+        });
+        document.getElementById('input-item-custom').addEventListener('input', (e) => {
+          state.item = e.target.value;
+          syncPreview();
+        });
+
+        // Weight
+        document.getElementById('input-weight').addEventListener('input', (e) => {
+          state.weight = e.target.value;
+          syncPreview();
+        });
+
+        // Purity
+        document.getElementById('select-purity').addEventListener('change', (e) => {
+          const customInput = document.getElementById('input-purity-custom');
+          if (e.target.value === '__custom__') {
+            customInput.classList.remove('hidden');
+            state.purity = customInput.value || '';
+          } else {
+            customInput.classList.add('hidden');
+            state.purity = e.target.value;
+          }
+          syncPreview();
+        });
+        document.getElementById('input-purity-custom').addEventListener('input', (e) => {
+          state.purity = e.target.value;
+          syncPreview();
+        });
+
+        // HUID
+        document.getElementById('input-huid').addEventListener('input', (e) => {
+          const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+          e.target.value = val;
+          state.huid = val;
+          document.getElementById('huid-counter').textContent = `${val.length} / 6`;
+          syncPreview();
+        });
+
+        // Photo Inputs
+        document.getElementById('input-camera').addEventListener('change', (e) => {
+          handleImageInput(e.target.files[0], (dataUrl) => {
+            state.photoDataUrl = dataUrl;
+            syncPreview();
+            showToast('Photo captured and fitted!');
+          });
+        });
+        document.getElementById('input-upload').addEventListener('change', (e) => {
+          handleImageInput(e.target.files[0], (dataUrl) => {
+            state.photoDataUrl = dataUrl;
+            syncPreview();
+            showToast('Photo uploaded and fitted!');
+          });
+        });
+        document.getElementById('btn-clear-photo').addEventListener('click', () => {
+          state.photoDataUrl = '';
+          syncPreview();
+        });
+
+        // Export Buttons
+        document.getElementById('btn-export-front').addEventListener('click', () => exportPNG('front'));
+        document.getElementById('btn-export-back').addEventListener('click', () => exportPNG('back'));
+        document.getElementById('btn-export-pdf').addEventListener('click', exportPDF);
+
+        // WhatsApp PDF Share (Actual generated PDF file, no dumped text content)
+        document.getElementById('btn-whatsapp').addEventListener('click', async () => {
+          const btn = document.getElementById('btn-whatsapp');
+          const icon = document.getElementById('whatsapp-btn-icon');
+          const spinner = document.getElementById('whatsapp-btn-spinner');
+          const label = document.getElementById('whatsapp-btn-text');
+
+          const setLoading = (isLoading) => {
+            btn.disabled = isLoading;
+            btn.classList.toggle('opacity-75', isLoading);
+            btn.classList.toggle('cursor-not-allowed', isLoading);
+            icon.classList.toggle('hidden', isLoading);
+            spinner.classList.toggle('hidden', !isLoading);
+            label.textContent = isLoading ? 'Generating PDF...' : 'Share PDF on WhatsApp';
+          };
+
+          const rawNum = document.getElementById('input-whatsapp').value.replace(/\D/g, '');
+          const hasPhone = rawNum.length === 10;
+          const formattedPhone = hasPhone ? `91${rawNum}` : '';
+
+          try {
+            setLoading(true);
+            const pdfFile = await generateCertificatePDFBlob();
+
+            // 1. Mobile browsers supporting Web Share API with files
+            if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+              await navigator.share({
+                files: [pdfFile],
+                title: 'Suresh Jewellery Shop - Certificate of Authenticity'
+              });
+              showToast('PDF ready to send on WhatsApp!');
+            } else {
+              // 2. Desktop / unsupported browsers: Auto-download PDF & open WhatsApp chat
+              const url = URL.createObjectURL(pdfFile);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = pdfFile.name;
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+              showToast('PDF downloaded! Attach it in the opened WhatsApp chat.');
+
+              const waUrl = hasPhone
+                ? `https://wa.me/${formattedPhone}`
+                : `https://wa.me/`;
+              setTimeout(() => {
+                window.open(waUrl, '_blank');
+              }, 350);
+            }
+          } catch (err) {
+            // User canceling the native share sheet is not an error
+            if (err && err.name !== 'AbortError') {
+              console.error(err);
+              showToast('Could not share PDF. Please try again.');
+            }
+          } finally {
+            setLoading(false);
+          }
+        });
+
+        document.getElementById('upload-qr-1').addEventListener('change', (e) => {
+          handleImageInput(e.target.files[0], (dataUrl) => {
+            state.qr1CustomUrl = dataUrl;
+            saveSettings();
+            renderQRCodes();
+            showToast('Custom QR 1 updated!');
+          });
+        });
+        document.getElementById('reset-qr-1').addEventListener('click', () => {
+          state.qr1CustomUrl = '';
+          saveSettings();
+          renderQRCodes();
+          showToast('QR 1 reset to BIS Care default.');
+        });
+
+        document.getElementById('upload-qr-2').addEventListener('change', (e) => {
+          handleImageInput(e.target.files[0], (dataUrl) => {
+            state.qr2CustomUrl = dataUrl;
+            state.showQr2 = true;
+            document.getElementById('toggle-qr-2').checked = true;
+            saveSettings();
+            renderQRCodes();
+            showToast('Custom QR 2 uploaded!');
+          });
+        });
+        document.getElementById('reset-qr-2').addEventListener('click', () => {
+          state.qr2CustomUrl = '';
+          saveSettings();
+          renderQRCodes();
+          showToast('QR 2 reset to generated URL QR.');
+        });
+
+        // Settings modal open/close/save
+        document.getElementById('open-settings-btn').addEventListener('click', () => {
+          document.getElementById('settings-modal').classList.remove('hidden');
+          document.getElementById('settings-modal').classList.add('flex');
+        });
+        const closeSettings = () => {
+          document.getElementById('settings-modal').classList.add('hidden');
+          document.getElementById('settings-modal').classList.remove('flex');
+        };
+        document.getElementById('close-settings-btn').addEventListener('click', closeSettings);
+        document.getElementById('save-settings-btn').addEventListener('click', () => {
+          state.cml = document.getElementById('setting-cml').value.trim();
+          state.showQr2 = document.getElementById('toggle-qr-2').checked;
+          state.qr2Label = document.getElementById('setting-qr-2-label').value.trim();
+          state.qr2Url = document.getElementById('setting-qr-2-url').value.trim();
+          document.getElementById('input-cml').value = state.cml;
+          saveSettings();
+          syncPreview();
+          closeSettings();
+          showToast('Settings saved!');
+        });
+
+        // Add custom item
+        document.getElementById('btn-add-item').addEventListener('click', () => {
+          const inp = document.getElementById('setting-new-item');
+          const val = inp.value.trim();
+          if (val && !state.customItems.includes(val) && !DEFAULT_ITEMS.includes(val)) {
+            state.customItems.push(val);
+            inp.value = '';
+            saveSettings();
+            populateItemsDropdown();
+            showToast(`Added "${val}" to Item list.`);
+          }
+        });
+
+        // History & Cloud Save
+        let cachedRecords = [];
+
+        const renderHistoryList = (filter = '') => {
+          const list = document.getElementById('history-list');
+          const badge = document.getElementById('history-count-badge');
+          badge.textContent = cachedRecords.length;
+
+          const q = filter.trim().toLowerCase();
+          const filtered = cachedRecords.filter(r =>
+            !q ||
+            (r.huid || '').toLowerCase().includes(q) ||
+            (r.item || '').toLowerCase().includes(q) ||
+            (r.metal || '').toLowerCase().includes(q) ||
+            (r.phone || '').toLowerCase().includes(q)
+          );
+
+          if (!filtered.length) {
+            list.innerHTML = `<div class="text-center py-10 text-sm text-[#6b5a45]">${cachedRecords.length ? 'No matching records found.' : 'No saved certificates yet.'}</div>`;
+            return;
+          }
+
+          list.innerHTML = '';
+          filtered.forEach(rec => {
+            const dateStr = rec.createdAt ? new Date(rec.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+            const card = document.createElement('div');
+            card.className = 'bg-white rounded-xl border border-[#e3dac6] p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3';
+            card.innerHTML = `
+              <div class="min-w-0 space-y-0.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded bg-[#fdf3d7] border border-[#d4af37] text-[#5e0d16] text-xs font-extrabold tracking-widest">${rec.huid || '—'}</span>
+                  <span class="text-sm font-bold text-[#1f160d]">${rec.item || '—'}</span>
+                  <span class="text-xs font-semibold text-[#6b5a45]">${rec.weight || '0.000'} GM • ${rec.purity || ''}</span>
+                </div>
+                <p class="text-[11px] text-[#6b5a45]">
+                  ${rec.metal || ''}${rec.phone ? ` • +91 ${rec.phone}` : ''} • ${dateStr}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="load" class="px-2.5 py-1.5 rounded-lg bg-[#6b101b] hover:bg-[#520c14] text-white text-[11px] font-bold cursor-pointer">Load</button>
+                <button type="button" data-action="delete" class="px-2.5 py-1.5 rounded-lg bg-[#f3ede0] hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer">Delete</button>
+              </div>
+            `;
+
+            card.querySelector('[data-action="load"]').addEventListener('click', () => {
+              state.cml = rec.cml || state.cml;
+              state.showCml = typeof rec.showCml === 'boolean' ? rec.showCml : state.showCml;
+              state.metal = rec.metal || state.metal;
+              state.item = rec.item || state.item;
+              state.weight = rec.weight || state.weight;
+              state.huid = rec.huid || state.huid;
+              state.purity = rec.purity || state.purity;
+              state.theme = rec.theme || state.theme;
+
+              document.getElementById('input-cml').value = state.cml;
+              document.getElementById('toggle-cml').checked = state.showCml;
+              document.getElementById('input-weight').value = state.weight;
+              document.getElementById('input-huid').value = state.huid;
+              document.getElementById('huid-counter').textContent = `${state.huid.length} / 6`;
+              document.getElementById('input-whatsapp').value = rec.phone || '';
+              syncPreview();
+
+              document.getElementById('history-modal').classList.add('hidden');
+              document.getElementById('history-modal').classList.remove('flex');
+              showToast(`Loaded HUID ${rec.huid} to card!`);
+            });
+
+            card.querySelector('[data-action="delete"]').addEventListener('click', async () => {
+              try {
+                await window.__sjsCloud.deleteCertificate(rec.id);
+                showToast('Record deleted from history.');
+              } catch (err) {
+                showToast('Could not delete record.');
+              }
+            });
+
+            list.appendChild(card);
+          });
+        };
+
+        window.addEventListener('sjs-cloud-status', (e) => {
+          const txt = document.getElementById('cloud-status-text');
+          if (e.detail.ready) {
+            txt.textContent = 'Cloud Sync Active • Synced across devices';
+          } else {
+            txt.textContent = 'Cloud offline — Check connection';
+          }
+        });
+
+        window.addEventListener('sjs-history-updated', (e) => {
+          cachedRecords = e.detail || [];
+          renderHistoryList(document.getElementById('history-search').value);
+        });
+
+        document.getElementById('open-history-btn').addEventListener('click', () => {
+          renderHistoryList(document.getElementById('history-search').value);
+          document.getElementById('history-modal').classList.remove('hidden');
+          document.getElementById('history-modal').classList.add('flex');
+        });
+        document.getElementById('close-history-btn').addEventListener('click', () => {
+          document.getElementById('history-modal').classList.add('hidden');
+          document.getElementById('history-modal').classList.remove('flex');
+        });
+        document.getElementById('history-search').addEventListener('input', (e) => {
+          renderHistoryList(e.target.value);
+        });
+
+        document.getElementById('btn-save-history').addEventListener('click', async () => {
+          if (!window.__sjsCloud || !window.__sjsCloud.ready) {
+            showToast('Cloud storage is still connecting. Try again in a moment.');
+            return;
+          }
+          const btn = document.getElementById('btn-save-history');
+          btn.disabled = true;
+          try {
+            const wt = parseFloat(state.weight);
+            const rawPhone = document.getElementById('input-whatsapp').value.replace(/\D/g, '').slice(0, 10);
+            await window.__sjsCloud.saveCertificate({
+              cml: state.cml,
+              showCml: state.showCml,
+              metal: state.metal,
+              item: state.item,
+              weight: isNaN(wt) ? '0.000' : wt.toFixed(3),
+              huid: (state.huid || '').toUpperCase(),
+              purity: state.purity,
+              theme: state.theme,
+              phone: rawPhone
+            });
+            showToast(`Saved ${state.huid} to Cloud History!`);
+          } catch (err) {
+            console.error(err);
+            showToast('Failed to save record. Please try again.');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+          if (!cachedRecords.length) {
+            showToast('No records to export.');
+            return;
+          }
+          const headers = ['Date', 'HUID', 'Metal Type', 'Item Name', 'Weight (GM)', 'Carat/Purity', 'CM/L No', 'Customer Mobile'];
+          const rows = cachedRecords.map(r => [
+            r.createdAt ? new Date(r.createdAt).toLocaleString('en-IN') : '',
+            r.huid || '',
+            r.metal || '',
+            r.item || '',
+            r.weight || '',
+            r.purity || '',
+            r.showCml ? (r.cml || '') : 'Hidden',
+            r.phone || ''
+          ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+          const csv = [headers.join(','), ...rows].join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `SJS_Certificate_History_${new Date().toISOString().slice(0, 10)}.csv`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('History exported to CSV (Excel)!');
+        });
+      }
+
+      // Initialize app on load
+      window.addEventListener('load', () => {
+        document.getElementById('input-cml').value = state.cml;
+        populateItemsDropdown();
+        bindEvents();
+        syncPreview();
+      });
+    })();
+  </script>
+</body>
+</html>
