@@ -771,18 +771,49 @@
                       </div>
                     </div>
 
-                    <!-- Right QR Code Slots -->
-                    <div class="flex flex-col items-center justify-center gap-3 shrink-0 w-[195px]">
-                      <!-- QR Slot 1 -->
-                      <div class="flex flex-col items-center text-center">
-                        <div class="qr-box p-2 rounded-xl border-[2.5px] shadow-sm">
-                          <canvas id="qr-canvas-1" width="128" height="128" class="w-[128px] h-[128px] block"></canvas>
-                          <img id="qr-custom-1" src="" alt="BIS Care QR" class="w-[128px] h-[128px] object-contain hidden" />
-                        </div>
-                        <p class="font-hindi label-text text-[13px] font-bold leading-tight mt-1.5">
-                          स्कैन करे और "BIS CARE"<br />App Download करे
-                        </p>
-                      </div>
+                    <!-- Right QR Code Slots (2x2 Grid: BIS Care, Instagram, Facebook, WhatsApp) -->
+<div class="grid grid-cols-2 gap-x-3 gap-y-2.5 shrink-0 w-[236px]">
+  <!-- 1. BIS Care QR -->
+  <div class="flex flex-col items-center text-center">
+    <div class="qr-box p-1.5 rounded-lg border-[2px] shadow-sm">
+      <canvas id="qr-canvas-1" width="88" height="88" class="w-[88px] h-[88px] block"></canvas>
+      <img id="qr-custom-1" src="" alt="BIS Care QR" class="w-[88px] h-[88px] object-contain hidden" />
+    </div>
+    <p class="font-hindi label-text text-[11px] font-bold leading-tight mt-1">
+      BIS CARE App
+    </p>
+  </div>
+
+  <!-- 2. Instagram QR -->
+  <div class="flex flex-col items-center text-center">
+    <div class="qr-box p-1.5 rounded-lg border-[2px] shadow-sm">
+      <canvas id="qr-canvas-insta" width="88" height="88" class="w-[88px] h-[88px] block"></canvas>
+    </div>
+    <p class="font-hindi label-text text-[11px] font-bold leading-tight mt-1">
+      Instagram
+    </p>
+  </div>
+
+  <!-- 3. Facebook QR -->
+  <div class="flex flex-col items-center text-center">
+    <div class="qr-box p-1.5 rounded-lg border-[2px] shadow-sm">
+      <canvas id="qr-canvas-fb" width="88" height="88" class="w-[88px] h-[88px] block"></canvas>
+    </div>
+    <p class="font-hindi label-text text-[11px] font-bold leading-tight mt-1">
+      Facebook
+    </p>
+  </div>
+
+  <!-- 4. WhatsApp QR -->
+  <div class="flex flex-col items-center text-center">
+    <div class="qr-box p-1.5 rounded-lg border-[2px] shadow-sm">
+      <canvas id="qr-canvas-wa" width="88" height="88" class="w-[88px] h-[88px] block"></canvas>
+    </div>
+    <p class="font-hindi label-text text-[11px] font-bold leading-tight mt-1">
+      WhatsApp
+    </p>
+  </div>
+</div>
 
                       <!-- QR Slot 2 (Optional Toggleable) -->
                       <div id="qr-slot-2-wrapper" class="hidden flex flex-col items-center text-center">
@@ -1053,23 +1084,55 @@
 
       // Render QR codes using QRious
       function renderQRCodes() {
-        const qr1Canvas = document.getElementById('qr-canvas-1');
-        const qr1Img = document.getElementById('qr-custom-1');
-        if (state.qr1CustomUrl) {
-          qr1Img.src = state.qr1CustomUrl;
-          qr1Img.classList.remove('hidden');
-          qr1Canvas.classList.add('hidden');
-        } else {
-          qr1Img.classList.add('hidden');
-          qr1Canvas.classList.remove('hidden');
-          new QRious({
-            element: qr1Canvas,
-            value: 'https://play.google.com/store/apps/details?id=com.bis.biscare',
-            size: 256,
-            level: 'M',
-            foreground: '#1f160d',
-            background: '#ffffff'
-          });
+        // 1. BIS Care App
+  const qr1Canvas = document.getElementById('qr-canvas-1');
+  const qr1Img = document.getElementById('qr-custom-1');
+  if (state.qr1CustomUrl) {
+    qr1Img.src = state.qr1CustomUrl;
+    qr1Img.classList.remove('hidden');
+    qr1Canvas.classList.add('hidden');
+  } else {
+    qr1Img.classList.add('hidden');
+    qr1Canvas.classList.remove('hidden');
+    new QRious({
+      element: qr1Canvas,
+      value: 'https://play.google.com/store/apps/details?id=com.bis.biscare',
+      size: 180,
+      level: 'M',
+      foreground: '#1f160d',
+      background: '#ffffff'
+    });
+  }
+
+  // 2. Instagram (apna Instagram profile URL yahan dalein)
+  new QRious({
+    element: document.getElementById('qr-canvas-insta'),
+    value: 'https://instagram.com/YOUR_INSTAGRAM_USERNAME',
+    size: 180,
+    level: 'M',
+    foreground: '#1f160d',
+    background: '#ffffff'
+  });
+
+  // 3. Facebook (apna Facebook page URL yahan dalein)
+  new QRious({
+    element: document.getElementById('qr-canvas-fb'),
+    value: 'https://facebook.com/YOUR_FACEBOOK_PAGE',
+    size: 180,
+    level: 'M',
+    foreground: '#1f160d',
+    background: '#ffffff'
+  });
+
+  // 4. WhatsApp (apna 10-digit WhatsApp number 91 ke baad dalein)
+  new QRious({
+    element: document.getElementById('qr-canvas-wa'),
+    value: 'https://wa.me/919005336007',
+    size: 180,
+    level: 'M',
+    foreground: '#1f160d',
+    background: '#ffffff'
+  });
         }
 
         const qr2Wrap = document.getElementById('qr-slot-2-wrapper');
