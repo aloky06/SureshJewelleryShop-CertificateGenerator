@@ -760,7 +760,7 @@
                       <!-- Inline SVG Crown-Topped Faceted SJS Diamond Crest (Back) -->
                       <img src="./sjs-logo.png" alt="SJS Logo" class="h-[92px] w-auto object-contain shrink-0 drop-shadow-sm" />
                       <div class="flex-1 min-w-0 text-center">
-                        <h2 class="font-hindi-royal value-text text-[80px] font-extrabold tracking-wide leading-tight whitespace-nowrap">
+                        <h2 class="relative top-2 font-hindi-royal value-text text-[80px] font-extrabold tracking-wide leading-tight whitespace-nowrap">
                           सुरेश ज्वेलरी शॉप
                         </h2>
                         <p class="font-hindi accent-text text-[30px] font-bold mt-1 leading-tight">
@@ -878,10 +878,10 @@
                   </div>
                 </div>
 
-                <!-- Bottom Full-Width Branch Bar -->
-                <div class="footer-bar w-full py-3.5 px-6 text-center mt-2">
+                <!-- Optional Bottom Address -->
+                <div id="back-address-bar" class="footer-bar hidden w-full py-3.5 px-6 text-center mt-2">
                   <p class="font-display text-[22px] font-bold tracking-wider">
-                    Add -- 1-Kajisarai / 2-Shivpur / 3-Harahua , Varanasi
+                    Address: Kajisarai | Shivpur | Harahua, Varanasi
                   </p>
                 </div>
 
@@ -927,6 +927,17 @@
           </button>
         </div>
         <div id="custom-items-chips" class="flex flex-wrap gap-1.5 pt-1"></div>
+      </div>
+
+      <hr class="border-[#ece4d3]" />
+
+      <!-- Optional Back-Side Address -->
+      <div class="space-y-2 bg-[#faf7f0] rounded-xl p-3 border border-[#e8dfd0]">
+        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#3f2f1e]">
+          <input id="setting-show-address" type="checkbox" class="w-4 h-4 accent-[#6b101b] rounded cursor-pointer" />
+          <span>Show Address on Back</span>
+        </label>
+        <p class="text-[11px] text-[#6b5a45]">Address: Kajisarai | Shivpur | Harahua, Varanasi</p>
       </div>
 
       <hr class="border-[#ece4d3]" />
@@ -1033,6 +1044,7 @@
         customItems: [],
         qr1CustomUrl: '',
         showQr2: false,
+        showAddress: false,
         qr2Label: 'HUID वीडियो ट्यूटोरियल',
         qr2Url: 'https://www.bis.gov.in',
         qr2CustomUrl: ''
@@ -1044,6 +1056,7 @@
         if (saved.cml) state.cml = saved.cml;
         if (Array.isArray(saved.customItems)) state.customItems = saved.customItems;
         if (typeof saved.showQr2 === 'boolean') state.showQr2 = saved.showQr2;
+        if (typeof saved.showAddress === 'boolean') state.showAddress = saved.showAddress;
         if (saved.qr2Label) state.qr2Label = saved.qr2Label;
         if (saved.qr2Url) state.qr2Url = saved.qr2Url;
         if (saved.qr1CustomUrl) state.qr1CustomUrl = saved.qr1CustomUrl;
@@ -1058,6 +1071,7 @@
             cml: state.cml,
             customItems: state.customItems,
             showQr2: state.showQr2,
+            showAddress: state.showAddress,
             qr2Label: state.qr2Label,
             qr2Url: state.qr2Url,
             qr1CustomUrl: state.qr1CustomUrl,
@@ -1219,6 +1233,7 @@
         const back = document.getElementById('card-back');
         front.className = `pvc-card-canvas ${state.theme}`;
         back.className = `pvc-card-canvas ${state.theme}`;
+        document.getElementById('back-address-bar').classList.toggle('hidden', !state.showAddress);
 
         const cmlRow = document.getElementById('preview-cml-row');
         if (state.showCml) {
@@ -1616,6 +1631,7 @@
         document.getElementById('save-settings-btn').addEventListener('click', () => {
           state.cml = document.getElementById('setting-cml').value.trim();
           state.showQr2 = document.getElementById('toggle-qr-2').checked;
+          state.showAddress = document.getElementById('setting-show-address').checked;
           state.qr2Label = document.getElementById('setting-qr-2-label').value.trim();
           state.qr2Url = document.getElementById('setting-qr-2-url').value.trim();
           document.getElementById('input-cml').value = state.cml;
@@ -1806,6 +1822,7 @@
       // Initialize app on load
       window.addEventListener('load', () => {
         document.getElementById('input-cml').value = state.cml;
+        document.getElementById('setting-show-address').checked = state.showAddress;
         populateItemsDropdown();
         bindEvents();
         syncPreview();
