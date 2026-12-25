@@ -257,6 +257,38 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
+<!-- Password Lock Overlay -->
+<div id="sjs-lock-screen" class="fixed inset-0 z-[9999] bg-[#1c130d] flex items-center justify-center p-4">
+  <div class="bg-[#fdfaf2] border-2 border-[#b11860b] rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl space-y-4">
+    <h2 class="font-display text-xl font-bold text-[#5e0d16]">Suresh Jewellery Shop</h2>
+    <p class="text-xs text-[#6b5a45]">Aage badhne ke liye password dalein</p>
+    <input id="sjs-pass-input" type="password" placeholder="Enter Password" class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-[#b11860b]" />
+    <button onclick="checkSJSPassword()" class="w-full py-2.5 rounded-xl bg-[#6b101b] hover:bg-[#520c14] text-[#f5d77f] font-bold text-sm cursor-pointer">Unlock Studio</button>
+    <p id="sjs-pass-error" class="text-xs text-red-600 font-semibold hidden">Galat password! Dobara koshish karein.</p>
+  </div>
+</div>
+
+<script>
+  const SJS_PASSWORD = "SJS@2026"; // Yahan apna password set karein
+
+  function checkSJSPassword() {
+    const val = document.getElementById('sjs-pass-input').value;
+    if (val === SJS_PASSWORD) {
+      sessionStorage.setItem('sjs_unlocked', 'true');
+      document.getElementById('sjs-lock-screen').style.display = 'none';
+    } else {
+      document.getElementById('sjs-pass-error').classList.remove('hidden');
+    }
+  }
+
+  document.getElementById('sjs-pass-input').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') checkSJSPassword();
+  });
+
+  if (sessionStorage.getItem('sjs_unlocked') === 'true') {
+    document.getElementById('sjs-lock-screen').style.display = 'none';
+  }
+</script>
 
   <!-- TOP NAVIGATION / HEADER -->
   <header class="bg-[#1c130d] text-[#fdf8ec] border-b-2 border-[#b11860b] sticky top-0 z-30 shadow-lg">
