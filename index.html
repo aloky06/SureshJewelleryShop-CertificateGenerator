@@ -455,9 +455,9 @@
           <div>
             <div class="flex items-center justify-between mb-1">
               <label for="input-huid" class="block text-xs font-semibold text-[#3f2f1e]">HUID No. (13 Characters, incl. /)</label>
-              <span id="huid-counter" class="text-[11px] font-bold text-[#8f6506]">13 / 13</span>
+              <span id="huid-counter" class="text-[11px] font-bold text-[#8f6506]">0 / 13</span>
             </div>
-            <input id="input-huid" type="text" maxlength="13" value="ACB123/WER6UL" placeholder="e.g. ACB123/WER6UL"
+            <input id="input-huid" type="text" maxlength="13" placeholder="Enter 12-character HUID"
               class="w-full rounded-lg border border-[#d6c9b4] px-3 py-2 text-sm font-bold tracking-[0.22em] uppercase focus:outline-none focus:ring-2 focus:ring-[#b11860b]" />
           </div>
 
@@ -688,7 +688,7 @@
 
                     <span class="label-text font-semibold">HUID No.</span>
                     <span class="label-text font-bold">:</span>
-                    <span id="preview-huid" class="accent-text font-extrabold tracking-[0.16em]">ACB123/WER6UL</span>
+                    <span id="preview-huid" class="accent-text font-extrabold tracking-[0.16em]">—</span>
 
                     <span class="label-text font-semibold">Carat / Purity</span>
                     <span class="label-text font-bold">:</span>
@@ -1038,7 +1038,7 @@
         metal: 'Gold Ornaments',
         item: 'Locket',
         weight: '7.020',
-        huid: 'ACB123/WER6UL',
+        huid: '',
         purity: '18K / 75%',
         photoDataUrl: '',
         customItems: [],
@@ -1251,7 +1251,7 @@
         const wt = parseFloat(state.weight);
         document.getElementById('preview-weight').textContent = isNaN(wt) ? '0.000 GM' : `${wt.toFixed(3)} GM`;
 
-        document.getElementById('preview-huid').textContent = (state.huid || '******').toUpperCase();
+        document.getElementById('preview-huid').textContent = (state.huid || '—').toUpperCase();
         document.getElementById('preview-purity').textContent = state.purity || '—';
 
         const img = document.getElementById('preview-photo');
@@ -1496,8 +1496,16 @@
 
         // HUID
         document.getElementById('input-huid').addEventListener('input', (e) => {
-          const val = e.target.value.toUpperCase().replace(/[^A-Z0-9/]/g, '').slice(0, 13);
-          e.target.value = val;
+          const input = e.target;
+          const caret = input.selectionStart ?? input.value.length;
+          const charactersBeforeCaret = input.value.slice(0, caret).toUpperCase().replace(/[^A-Z0-9]/g, '').length;
+          const characters = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+          const val = characters.length >= 6
+            ? `${characters.slice(0, 6)}/${characters.slice(6)}`
+            : characters;
+          const nextCaret = charactersBeforeCaret >= 6 ? charactersBeforeCaret + 1 : charactersBeforeCaret;
+          input.value = val;
+          input.setSelectionRange(Math.min(nextCaret, val.length), Math.min(nextCaret, val.length));
           state.huid = val;
           document.getElementById('huid-counter').textContent = `${val.length} / 13`;
           syncPreview();
