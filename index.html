@@ -879,7 +879,7 @@
                 </div>
 
                 <!-- Optional Bottom Address -->
-                <div id="back-address-bar" hidden class="footer-bar w-full shrink-0 py-3.5 px-6 text-center mt-2">
+                <div id="back-address-bar" hidden class="footer-bar absolute bottom-0 left-0 w-full py-3.5 px-6 text-center">
                   <p class="font-display text-[22px] font-bold tracking-wider">
                     Address: Kajisarai | Shivpur | Harahua, Varanasi
                   </p>
@@ -1233,7 +1233,9 @@
         const back = document.getElementById('card-back');
         front.className = `pvc-card-canvas ${state.theme}`;
         back.className = `pvc-card-canvas ${state.theme}`;
-        document.getElementById('back-address-bar').hidden = !state.showAddress;
+        const addressBar = document.getElementById('back-address-bar');
+        addressBar.hidden = !state.showAddress;
+        addressBar.style.display = state.showAddress ? 'block' : 'none';
 
         const cmlRow = document.getElementById('preview-cml-row');
         if (state.showCml) {
