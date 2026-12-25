@@ -879,7 +879,7 @@
                 </div>
 
                 <!-- Optional Bottom Address -->
-                <div id="back-address-bar" class="footer-bar hidden w-full py-3.5 px-6 text-center mt-2">
+                <div id="back-address-bar" class="footer-bar hidden w-full shrink-0 py-3.5 px-6 text-center mt-2">
                   <p class="font-display text-[22px] font-bold tracking-wider">
                     Address: Kajisarai | Shivpur | Harahua, Varanasi
                   </p>
@@ -1628,6 +1628,11 @@
           document.getElementById('settings-modal').classList.remove('flex');
         };
         document.getElementById('close-settings-btn').addEventListener('click', closeSettings);
+        document.getElementById('setting-show-address').addEventListener('change', (e) => {
+          state.showAddress = e.target.checked;
+          saveSettings();
+          syncPreview();
+        });
         document.getElementById('save-settings-btn').addEventListener('click', () => {
           state.cml = document.getElementById('setting-cml').value.trim();
           state.showQr2 = document.getElementById('toggle-qr-2').checked;
