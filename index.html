@@ -642,7 +642,7 @@
                     <!-- Inline SVG Crown-Topped Faceted SJS Diamond Crest -->
                     <img src="./sjs-logo.png" alt="SJS Logo" class="h-[96px] w-auto object-contain shrink-0 drop-shadow-sm" />
                     <div class="flex-1 min-w-0 text-center">
-                      <h2 class="font-hindi-royal value-text text-[84px] font-extrabold tracking-wide whitespace-nowrap leading-tight"> सुरेश ज्वेलरी शॉप </h2>
+                      <h2 class="font-hindi-royal value-text text-[84px] font-extrabold tracking-wide whitespace-nowrap leading-tight pdf-nudge-front-title"> सुरेश ज्वेलरी शॉप </h2>
                       <div class="divider-line h-[2.5px] w-full mt-1"></div>
                     </div>
                   </div>
@@ -1323,7 +1323,7 @@
             clonedDoc.querySelectorAll('.pdf-nudge-hindi').forEach(el => {
               el.style.position = 'relative';
               el.style.top = '-2.5px';
-            });
+            }); clonedDoc.querySelectorAll('.pdf-nudge-front-title').forEach(el => { el.style.position = 'relative'; el.style.top = '-8px'; });
           }
         });
         sandbox.innerHTML = '';
