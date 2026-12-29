@@ -1495,8 +1495,8 @@
         document.getElementById('input-huid').addEventListener('input', (e) => {
           const input = e.target;
           const caret = input.selectionStart ?? input.value.length;
-          const charactersBeforeCaret = input.value.slice(0, caret).toUpperCase().replace(/[^A-Z0-9]/g, '').length;
-          const characters = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+          const charactersBeforeCaret = input.value.slice(0, caret).toUpperCase().replace(/[^A-Z0-9/]/g, '').length;
+          const characters = input.value.toUpperCase().replace(/[^A-Z0-9/]/g, '').slice(0, 13);
           const val = characters;
           const nextCaret = charactersBeforeCaret;
           input.value = val;
